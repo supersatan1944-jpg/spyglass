@@ -141,15 +141,20 @@ void record_sent(const Packet &packet, const std::string_view body)
 {
     const auto id = static_cast<int>(packet.getId());
     auto &overlay = spyglass::View::getInstance();
+    const bool export_chat = id == 9;
+    auto fields = (export_chat || overlay.wants_fields(id, spyglass::Direction::Outbound))
+                      ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
+                      : nlohmann::ordered_json{};
+    if (export_chat && !fields.empty()) {
+        spyglass::export_armor_packet(id, packet.getName(), "CLIENT -> SERVER", fields);
+    }
     overlay.onPacketSend({
         .id = id,
         .name = packet.getName(),
         .decoded = true,
         .unread = 0,
         .sub_id = static_cast<std::uint8_t>(packet.getSenderSubId()),
-        .fields = overlay.wants_fields(id, spyglass::Direction::Outbound)
-                      ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
-                      : nlohmann::ordered_json{},
+        .fields = std::move(fields),
         .body = body,
     });
 }
@@ -203,7 +208,7 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
                       ? spyglass::decode_fields(*this, id)
                       : nlohmann::ordered_json{};
     if (decoded && should_export_armor_packet) {
-        spyglass::export_armor_packet(id, getName(), fields);
+        spyglass::export_armor_packet(id, getName(), "SERVER -> CLIENT", fields);
     }
     overlay.onPacketReceive({
         .id = id,
