@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -68,6 +69,62 @@ spyglass::Hooks g_hooks;
 constexpr bool kBreakFirstSubChunk = false;
 constexpr int kSubChunkPacket = 174;
 std::atomic_bool g_broke_one{false};
+
+#ifdef _WIN32
+bool SendChatToPipe(const std::string& username, const std::string& message)
+{
+    constexpr std::uint32_t MaxFieldSize = 1024 * 1024;
+
+    if (username.empty() || message.empty() ||
+        username.size() > MaxFieldSize || message.size() > MaxFieldSize)
+        return false;
+
+    constexpr wchar_t PipeName[] = L"\\\\.\\pipe\\MinecraftChatLogger";
+
+    if (!WaitNamedPipeW(PipeName, 100))
+        return false;
+
+    HANDLE pipe = CreateFileW(
+        PipeName,
+        GENERIC_WRITE,
+        0,
+        nullptr,
+        OPEN_EXISTING,
+        0,
+        nullptr);
+
+    if (pipe == INVALID_HANDLE_VALUE)
+        return false;
+
+    const std::uint32_t lengths[2] = {
+        static_cast<std::uint32_t>(username.size()),
+        static_cast<std::uint32_t>(message.size())
+    };
+
+    const auto writeAll = [pipe](const void* data, DWORD size) {
+        const auto* bytes = static_cast<const char*>(data);
+
+        while (size > 0) {
+            DWORD written = 0;
+            if (!WriteFile(pipe, bytes, size, &written, nullptr) || written == 0)
+                return false;
+
+            bytes += written;
+            size -= written;
+        }
+
+        return true;
+    };
+
+    const bool success =
+        writeAll(lengths, static_cast<DWORD>(sizeof(lengths))) &&
+        writeAll(username.data(), static_cast<DWORD>(username.size())) &&
+        writeAll(message.data(), static_cast<DWORD>(message.size()));
+
+    CloseHandle(pipe);
+    return success;
+}
+#endif
 
 // MSVC reverses the read overload pair and Itanium spends a second slot on the destructor, which
 // cancel; the write is a lone virtual, so it lands one slot later on Itanium
@@ -256,7 +313,9 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
                         const std::string message =
                             chat.value("Message", "");
 
-                        // We'll connect this to the permanent chat history next.
+#ifdef _WIN32
+                        SendChatToPipe(username, message);
+#endif
                     }
                 }
             }
