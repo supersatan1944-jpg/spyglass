@@ -71,18 +71,41 @@ constexpr int kSubChunkPacket = 174;
 std::atomic_bool g_broke_one{false};
 
 #ifdef _WIN32
+void LogChatPipeStatus(const char* stage, DWORD error = ERROR_SUCCESS)
+{
+    PWSTR localAppData = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData)))
+        return;
+
+    const auto logDirectory =
+        std::filesystem::path(localAppData) / L"MinecraftChatLogger";
+    CoTaskMemFree(localAppData);
+
+    std::error_code filesystemError;
+    std::filesystem::create_directories(logDirectory, filesystemError);
+    std::ofstream log(logDirectory / L"chat_pipe_debug.log", std::ios::app);
+
+    if (log.is_open())
+        log << stage << " (Win32 error " << error << ")\\n";
+}
+
 bool SendChatToPipe(const std::string& username, const std::string& message)
 {
     constexpr std::uint32_t MaxFieldSize = 1024 * 1024;
 
     if (username.empty() || message.empty() ||
-        username.size() > MaxFieldSize || message.size() > MaxFieldSize)
+        username.size() > MaxFieldSize || message.size() > MaxFieldSize) {
+        LogChatPipeStatus("Rejected empty or oversized chat message");
         return false;
+    }
 
     constexpr wchar_t PipeName[] = L"\\\\.\\pipe\\MinecraftChatLogger";
 
-    if (!WaitNamedPipeW(PipeName, 100))
+    if (!WaitNamedPipeW(PipeName, 1000)) {
+        const DWORD error = GetLastError();
+        LogChatPipeStatus("WaitNamedPipeW failed", error);
         return false;
+    }
 
     HANDLE pipe = CreateFileW(
         PipeName,
@@ -93,21 +116,27 @@ bool SendChatToPipe(const std::string& username, const std::string& message)
         0,
         nullptr);
 
-    if (pipe == INVALID_HANDLE_VALUE)
+    if (pipe == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        LogChatPipeStatus("CreateFileW for chat pipe failed", error);
         return false;
+    }
 
     const std::uint32_t lengths[2] = {
         static_cast<std::uint32_t>(username.size()),
         static_cast<std::uint32_t>(message.size())
     };
 
-    const auto writeAll = [pipe](const void* data, DWORD size) {
+    DWORD writeError = ERROR_SUCCESS;
+    const auto writeAll = [pipe, &writeError](const void* data, DWORD size) {
         const auto* bytes = static_cast<const char*>(data);
 
         while (size > 0) {
             DWORD written = 0;
-            if (!WriteFile(pipe, bytes, size, &written, nullptr) || written == 0)
+            if (!WriteFile(pipe, bytes, size, &written, nullptr) || written == 0) {
+                writeError = written == 0 ? ERROR_WRITE_FAULT : GetLastError();
                 return false;
+            }
 
             bytes += written;
             size -= written;
@@ -122,6 +151,12 @@ bool SendChatToPipe(const std::string& username, const std::string& message)
         writeAll(message.data(), static_cast<DWORD>(message.size()));
 
     CloseHandle(pipe);
+
+    if (success)
+        LogChatPipeStatus("Successfully forwarded chat message");
+    else
+        LogChatPipeStatus("WriteFile to chat pipe failed", writeError);
+
     return success;
 }
 #endif
