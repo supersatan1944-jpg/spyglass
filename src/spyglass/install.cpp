@@ -38,7 +38,7 @@ void install()
 
     // MinecraftChatLogger only needs the packet hooks and named-pipe exporter.
     // Do not install the DXGI/ImGui overlay: it creates the in-game Spyglass UI
-    // and is not required for packet decoding or armor/equipment export.
+    // and is not required for packet decoding or chat export.
     attempt("packet hook", install_network_hook);
 }
 
