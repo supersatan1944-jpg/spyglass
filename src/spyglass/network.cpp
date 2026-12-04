@@ -197,10 +197,12 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
 
     auto &overlay = spyglass::View::getInstance();
     const auto decoded = result.asExpected().has_value();
-    auto fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
+    const bool should_export_armor_packet =
+        id == 12 || id == 14 || id == 31 || id == 32 || id == 49 || id == 50;
+    auto fields = (should_export_armor_packet || overlay.wants_fields(id, spyglass::Direction::Inbound))
                       ? spyglass::decode_fields(*this, id)
                       : nlohmann::ordered_json{};
-    if (decoded) {
+    if (decoded && should_export_armor_packet) {
         spyglass::export_armor_packet(id, getName(), fields);
     }
     overlay.onPacketReceive({
