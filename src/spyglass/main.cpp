@@ -1,6 +1,8 @@
 #ifdef _WIN32
 #include <Windows.h>
 #include <fstream>
+#include <filesystem>
+#include <string>
 #endif
 
 #include "spyglass/install.h"
@@ -8,31 +10,49 @@
 
 #ifdef _WIN32
 
+namespace {
+
+void log_startup(const char* message)
+{
+    wchar_t localAppData[MAX_PATH]{};
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH)
+        return;
+
+    try {
+        const auto directory = std::filesystem::path(localAppData) / L"MinecraftChatLogger";
+        std::filesystem::create_directories(directory);
+        std::ofstream log(directory / L"spyglass-startup.log", std::ios::app);
+        if (log.is_open())
+            log << message << '\\n';
+    }
+    catch (...) {
+    }
+}
+
+} // namespace
+
 BOOL WINAPI DllMain(const HINSTANCE module, const DWORD reason, LPVOID /*reserved*/)
 {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(module);
 
-        CloseHandle(CreateThread(
+        HANDLE thread = CreateThread(
             nullptr, 0,
             [](LPVOID) -> DWORD {
-                wchar_t tempPath[MAX_PATH]{};
-                wchar_t markerPath[MAX_PATH]{};
-
-                if (GetTempPathW(MAX_PATH, tempPath) != 0 &&
-                    GetTempFileNameW(tempPath, L"spy", 0, markerPath) != 0) {
-                    std::ofstream marker(markerPath);
-                    if (marker.is_open()) {
-                        marker << "Headless Spyglass DLL startup executed.";
-                    }
-                }
-
+                log_startup("DLL startup thread entered");
                 spyglass::set_headless_mode(true);
+                log_startup("Headless mode enabled; starting Spyglass installation");
                 spyglass::install();
-
+                log_startup("Spyglass installation routine returned");
                 return 0;
             },
-            nullptr, 0, nullptr));
+            nullptr, 0, nullptr);
+
+        if (thread != nullptr)
+            CloseHandle(thread);
+        else
+            log_startup("ERROR: CreateThread failed in DllMain");
     }
 
     return TRUE;
