@@ -54,7 +54,10 @@ void export_armor_packet(const int id, const std::string_view name, const std::s
         id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket && id != kItemRegistryPacket)) {
         return;
     }
-    if (!fields.is_object() || fields.empty()) {
+    // Export packet events even when reflection produced no fields. This lets the
+    // logger distinguish a missing packet hook from a packet whose schema failed
+    // to decode, and preserves packet-level diagnostics for Bedrock version drift.
+    if (!fields.is_object()) {
         return;
     }
 
