@@ -340,17 +340,26 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
             }
 
             try {
+                // TextPacket (ID 9) carries more than player chat. The server
+                // also uses it for system messages, command feedback,
+                // announcements, whispers, and other text notifications.
+                // Forward every decoded text type instead of filtering to
+                // "chat (1)" only.
                 const auto& body = fields.at("Body");
 
                 if (body.contains("TextPacketPayload::AuthorAndMessage")) {
-                    const auto& chat = body.at("TextPacketPayload::AuthorAndMessage");
+                    const auto& text = body.at("TextPacketPayload::AuthorAndMessage");
 
-                    if (chat.value("Message Type", "") == "chat (1)") {
-                        const std::string username =
-                            chat.value("Player Name", "");
-
-                        const std::string message =
-                            chat.value("Message", "");
+                    const std::string message = text.value("Message", "");
+                    if (!message.empty()) {
+                        std::string username = text.value("Player Name", "");
+                        if (username.empty()) {
+                            username = "SERVER";
+                            const std::string messageType = text.value("Message Type", "");
+                            if (!messageType.empty() && messageType != "chat (1)") {
+                                username += " [" + messageType + "]";
+                            }
+                        }
 
 #ifdef _WIN32
                         SendChatToPipe(username, message);
@@ -359,6 +368,7 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
                 }
             }
             catch (...) {
+                // Ignore packets without the expected TextPacket payload.
             }
         }
         catch (...) {
