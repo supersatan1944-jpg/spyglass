@@ -21,6 +21,7 @@ constexpr int kPlayerEquipmentPacket = 31;
 constexpr int kMobArmorEquipmentPacket = 32;
 constexpr int kInventoryContentPacket = 49;
 constexpr int kInventorySlotPacket = 50;
+constexpr int kItemRegistryPacket = 162;
 constexpr wchar_t kPipeName[] = LR"(\\.\pipe\MinecraftChatLogger)";
 constexpr char kPacketMarker[] = "__SPYGLASS_PACKET__";
 constexpr std::uint32_t kMaxPayloadSize = 1024U * 1024U;
@@ -50,7 +51,7 @@ void export_armor_packet(const int id, const std::string_view name, const std::s
     const bool outbound = direction == "CLIENT -> SERVER";
     if ((outbound && id != kTextPacket) || (!outbound && id != kTextPacket && id != kAddPlayerPacket && id != kPlayerListPacket &&
         id != kRemoveEntityPacket && id != kPlayerEquipmentPacket &&
-        id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket)) {
+        id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket && id != kItemRegistryPacket)) {
         return;
     }
     if (!fields.is_object() || fields.empty()) {
