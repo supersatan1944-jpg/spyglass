@@ -718,7 +718,8 @@ const std::unordered_map<int, entt::meta_type> &packet_types(const entt::meta_ct
 DecodeMode decode_mode(const int id)
 {
     static constexpr std::array kRegistryPackets{
-        MinecraftPacketIds::AddPlayer,        MinecraftPacketIds::AddItemActor,
+        MinecraftPacketIds::AddPlayer,        MinecraftPacketIds::RemoveEntity,
+        MinecraftPacketIds::AddItemActor,
         MinecraftPacketIds::InventoryTransaction, MinecraftPacketIds::PlayerEquipment,
         MinecraftPacketIds::MobArmorEquipment, MinecraftPacketIds::InventoryContent,
         MinecraftPacketIds::InventorySlot,     MinecraftPacketIds::CraftingData,
