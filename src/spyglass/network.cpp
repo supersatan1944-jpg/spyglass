@@ -71,7 +71,7 @@ constexpr int kSubChunkPacket = 174;
 std::atomic_bool g_broke_one{false};
 
 #ifdef _WIN32
-void LogChatPipeStatus(const char* stage, DWORD error = ERROR_SUCCESS)
+void LogChatPipeStatus(const std::string& stage, DWORD error = ERROR_SUCCESS)
 {
     PWSTR localAppData = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData)))
@@ -427,6 +427,12 @@ void install_network_hook()
     g_hooks.create_packet = g_create_packet;
     if (g_create_packet != nullptr) {
         hook_packet_classes();
+        LogChatPipeStatus(
+            "Network hook setup finished; packet classes hooked=" +
+            std::to_string(g_hooks.packet_classes));
+    }
+    else {
+        LogChatPipeStatus("Network hook setup failed: createPacket signature was not found");
     }
 }
 
