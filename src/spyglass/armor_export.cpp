@@ -43,10 +43,13 @@ bool write_all(HANDLE pipe, const char *data, std::size_t length)
 
 }  // namespace
 
-void export_armor_packet(const int id, const std::string_view name, const nlohmann::ordered_json &fields)
+void export_armor_packet(const int id, const std::string_view name, const std::string_view direction,
+                         const nlohmann::ordered_json &fields)
 {
-    if (id != kTextPacket && id != kAddPlayerPacket && id != kRemoveEntityPacket && id != kPlayerEquipmentPacket &&
-        id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket) {
+    const bool outbound = direction == "CLIENT -> SERVER";
+    if ((outbound && id != kTextPacket) || (!outbound && id != kTextPacket && id != kAddPlayerPacket &&
+        id != kRemoveEntityPacket && id != kPlayerEquipmentPacket &&
+        id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket)) {
         return;
     }
     if (!fields.is_object() || fields.empty()) {
@@ -58,6 +61,7 @@ void export_armor_packet(const int id, const std::string_view name, const nlohma
         {"type", "spyglass_packet"},
         {"packet_id", id},
         {"packet_name", name},
+        {"direction", direction},
         {"fields", fields},
     };
     const auto payload = event.dump();
