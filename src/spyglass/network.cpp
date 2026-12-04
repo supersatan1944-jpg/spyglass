@@ -30,7 +30,7 @@
 #include "spyglass/overlay/view.h"
 #include "spyglass/pattern.h"
 #include "spyglass/reflect.h"
-#include "spyglass/armor_export.h"
+#include "spyglass/chat_export.h"
 #include "spyglass/signature.h"
 
 namespace {
@@ -146,7 +146,7 @@ void record_sent(const Packet &packet, const std::string_view body)
                       ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
                       : nlohmann::ordered_json{};
     if (export_chat && !fields.empty()) {
-        spyglass::export_armor_packet(id, packet.getName(), "CLIENT -> SERVER", fields);
+        spyglass::export_chat_packet(id, packet.getName(), "CLIENT -> SERVER", fields);
     }
     overlay.onPacketSend({
         .id = id,
@@ -202,13 +202,12 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
 
     auto &overlay = spyglass::View::getInstance();
     const auto decoded = result.asExpected().has_value();
-    const bool should_export_armor_packet =
-        id == 9 || id == 12 || id == 14 || id == 31 || id == 32 || id == 49 || id == 50 || id == 63 || id == 162;
-    auto fields = (should_export_armor_packet || overlay.wants_fields(id, spyglass::Direction::Inbound))
+    const bool export_chat = id == 9;
+    auto fields = (export_chat || overlay.wants_fields(id, spyglass::Direction::Inbound))
                       ? spyglass::decode_fields(*this, id)
                       : nlohmann::ordered_json{};
-    if (decoded && should_export_armor_packet) {
-        spyglass::export_armor_packet(id, getName(), "SERVER -> CLIENT", fields);
+    if (decoded && export_chat) {
+        spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields);
     }
     overlay.onPacketReceive({
         .id = id,
