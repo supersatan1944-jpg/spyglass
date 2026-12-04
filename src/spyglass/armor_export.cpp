@@ -15,7 +15,10 @@ namespace {
 
 constexpr int kAddPlayerPacket = 12;
 constexpr int kRemoveEntityPacket = 14;
+constexpr int kPlayerEquipmentPacket = 31;
 constexpr int kMobArmorEquipmentPacket = 32;
+constexpr int kInventoryContentPacket = 49;
+constexpr int kInventorySlotPacket = 50;
 constexpr wchar_t kPipeName[] = LR"(\\.\pipe\MinecraftChatLogger)";
 constexpr char kPacketMarker[] = "__SPYGLASS_PACKET__";
 constexpr std::uint32_t kMaxPayloadSize = 1024U * 1024U;
@@ -41,7 +44,8 @@ bool write_all(HANDLE pipe, const char *data, std::size_t length)
 
 void export_armor_packet(const int id, const std::string_view name, const nlohmann::ordered_json &fields)
 {
-    if (id != kAddPlayerPacket && id != kRemoveEntityPacket && id != kMobArmorEquipmentPacket) {
+    if (id != kAddPlayerPacket && id != kRemoveEntityPacket && id != kPlayerEquipmentPacket &&
+        id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket) {
         return;
     }
     if (!fields.is_object() || fields.empty()) {
