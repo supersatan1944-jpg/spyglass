@@ -86,7 +86,7 @@ void LogChatPipeStatus(const char* stage, DWORD error = ERROR_SUCCESS)
     std::ofstream log(logDirectory / L"chat_pipe_debug.log", std::ios::app);
 
     if (log.is_open())
-        log << stage << " (Win32 error " << error << ")\\n";
+        log << stage << " (Win32 error " << error << ")\n";
 }
 
 bool SendChatToPipe(const std::string& username, const std::string& message)
