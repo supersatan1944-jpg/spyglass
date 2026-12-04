@@ -2,6 +2,7 @@
 
 enum class MinecraftPacketIds : int {
     AddPlayer = 12,
+    PlayerList = 63,
     RemoveEntity = 14,
     AddItemActor = 15,
     InventoryTransaction = 30,
