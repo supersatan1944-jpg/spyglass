@@ -180,3 +180,14 @@ The build fails for a client version Spyglass has no patterns for.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+
+## MinecraftChatLogger packet export
+
+On Windows, Spyglass forwards successfully decoded inbound `AddPlayer`, `RemoveEntity` and
+`MobArmorEquipment` packets to `\\\\.\\pipe\\MinecraftChatLogger`. The events use the
+existing length-prefixed pipe frame: a 32-bit marker length, a 32-bit JSON payload length,
+the marker `__SPYGLASS_PACKET__`, then a JSON object containing `type`, `packet_id`,
+`packet_name` and the reflected `fields`. The export sends decoded fields only, not raw
+packet bodies. MinecraftChatLogger must recognize the marker to route these events into
+the live armor snapshot rather than the chat transcript.
