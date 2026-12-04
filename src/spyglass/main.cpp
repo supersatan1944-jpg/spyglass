@@ -24,7 +24,7 @@ void log_startup(const char* message)
         std::filesystem::create_directories(directory);
         std::ofstream log(directory / L"spyglass-startup.log", std::ios::app);
         if (log.is_open())
-            log << message << '\\n';
+            log << message << '\n';
     }
     catch (...) {
     }
