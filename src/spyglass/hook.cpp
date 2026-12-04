@@ -68,7 +68,7 @@ bool write_slot(void **slot, void *value)
     if (VirtualProtect(slot, sizeof(void *), PAGE_READWRITE, &previous) == 0) {
         return false;
     }
-    __atomic_store_n(slot, value, __ATOMIC_RELEASE);
+    InterlockedExchangePointer(reinterpret_cast<void* volatile*>(slot), value);
     VirtualProtect(slot, sizeof(void *), previous, &previous);
 #else
     const auto page = static_cast<std::uintptr_t>(sysconf(_SC_PAGESIZE));

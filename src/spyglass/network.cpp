@@ -1,3 +1,8 @@
+#ifdef _WIN32
+#include <Windows.h>
+#include <filesystem>
+#endif
+
 #include "spyglass/network.h"
 
 #include <algorithm>
@@ -12,6 +17,7 @@
 #include <string_view>
 #include <unordered_set>
 #include <vector>
+#include <ShlObj.h>
 
 #include "bedrock/core/utility/binary_stream.h"
 #include "bedrock/network/minecraft_packets.h"
@@ -25,6 +31,33 @@
 #include "spyglass/overlay/view.h"
 #include "spyglass/reflect.h"
 #include "spyglass/signature.h"
+
+namespace spyglass {
+    namespace {
+
+    ChatPacketCallback g_chat_packet_callback;
+    std::mutex g_chat_callback_mutex;
+    std::atomic_bool g_headless_mode{false};
+
+    } // namespace
+
+    void set_chat_packet_callback(ChatPacketCallback callback)
+    {
+        std::lock_guard lock(g_chat_callback_mutex);
+        g_chat_packet_callback = std::move(callback);
+    }
+
+    void set_headless_mode(bool enabled)
+    {
+        g_headless_mode.store(enabled, std::memory_order_relaxed);
+    }
+
+    bool is_headless_mode()
+    {
+        return g_headless_mode.load(std::memory_order_relaxed);
+    }
+
+} // namespace spyglass
 
 namespace {
 
@@ -106,6 +139,10 @@ Bedrock::Result<void> read_packet_header(ReadOnlyBinaryStream &stream, int &id)
 
 void record_sent(const Packet &packet, const std::string_view body)
 {
+    if (spyglass::g_headless_mode.load(std::memory_order_relaxed)) {
+        return;
+    }
+
     const auto id = static_cast<int>(packet.getId());
     auto &overlay = spyglass::View::getInstance();
     overlay.onPacketSend({
@@ -139,42 +176,114 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     const auto view = stream.getView();
 
     const auto id = static_cast<int>(getId());
+    const bool headless = spyglass::g_headless_mode.load(std::memory_order_relaxed);
 
     if (kBreakFirstSubChunk && id == kSubChunkPacket && !g_broke_one.exchange(true)) {
         const auto body = view.substr(std::min(begin, view.size()));
         ReadOnlyBinaryStream truncated{body.substr(0, body.size() / 2), true};
         auto broken = SPYGLASS_CALL_ORIGINAL(kPacketRead, original, this, truncated, reflection_ctx);
         stream.setReadPointer(view.size());
-        auto &overlay = spyglass::View::getInstance();
-        overlay.onPacketReceive({
-            .id = id,
-            .name = getName(),
-            .decoded = broken.asExpected().has_value(),
-            .unread = static_cast<std::uint32_t>(body.size() - truncated.getReadPointer()),
-            .error = error_of(broken),
-            .fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
-                          ? spyglass::decode_fields(*this, id)
-                          : nlohmann::ordered_json{},
-            .body = body,
-        });
+
+        if (!headless) {
+            auto &overlay = spyglass::View::getInstance();
+            overlay.onPacketReceive({
+                .id = id,
+                .name = getName(),
+                .decoded = broken.asExpected().has_value(),
+                .unread = static_cast<std::uint32_t>(body.size() - truncated.getReadPointer()),
+                .error = error_of(broken),
+                .fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
+                              ? spyglass::decode_fields(*this, id)
+                              : nlohmann::ordered_json{},
+                .body = body,
+            });
+        }
+
         return broken;
     }
 
     auto result = SPYGLASS_CALL_ORIGINAL(kPacketRead, original, this, stream, reflection_ctx);
 
-    auto &overlay = spyglass::View::getInstance();
-    overlay.onPacketReceive({
-        .id = id,
-        .name = getName(),
-        .decoded = result.asExpected().has_value(),
-        .unread = static_cast<std::uint32_t>(stream.getUnreadLength()),
-        .sub_id = static_cast<std::uint8_t>(getSenderSubId()),
-        .error = error_of(result),
-        .fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
-                      ? spyglass::decode_fields(*this, id)
-                      : nlohmann::ordered_json{},
-        .body = view.substr(std::min(begin, view.size())),
-    });
+    if (id == 9 && result.asExpected().has_value()) {
+        try {
+            auto fields = spyglass::decode_fields(*this, id);
+
+            {
+               {
+                #ifdef _WIN32
+                    PWSTR localAppData = nullptr;
+
+                    if (SUCCEEDED(SHGetKnownFolderPath(
+                        FOLDERID_LocalAppData, 0, nullptr, &localAppData)))
+                    {
+                        std::filesystem::path logDir =
+                            std::filesystem::path(localAppData) / L"MinecraftChatLogger";
+
+                        std::filesystem::create_directories(logDir);
+
+                        std::ofstream output(logDir / L"chat_packet_debug.json", std::ios::app);
+
+                        if (output.is_open()) {
+                            output << fields.dump(4) << "\n\n";
+                        }
+
+                        CoTaskMemFree(localAppData);
+                    }
+                #endif
+                }
+            }
+
+            spyglass::ChatPacketCallback callback;
+            {
+                std::lock_guard lock(spyglass::g_chat_callback_mutex);
+                callback = spyglass::g_chat_packet_callback;
+            }
+
+            if (callback) {
+                callback(fields);
+            }
+
+            try {
+                const auto& body = fields.at("Body");
+
+                if (body.contains("TextPacketPayload::AuthorAndMessage")) {
+                    const auto& chat = body.at("TextPacketPayload::AuthorAndMessage");
+
+                    if (chat.value("Message Type", "") == "chat (1)") {
+                        const std::string username =
+                            chat.value("Player Name", "");
+
+                        const std::string message =
+                            chat.value("Message", "");
+
+                        // We'll connect this to the permanent chat history next.
+                    }
+                }
+            }
+            catch (...) {
+            }
+        }
+        catch (...) {
+            // Never allow logger errors to interrupt packet processing.
+        }
+    }
+
+    if (!headless) {
+        auto &overlay = spyglass::View::getInstance();
+        overlay.onPacketReceive({
+            .id = id,
+            .name = getName(),
+            .decoded = result.asExpected().has_value(),
+            .unread = static_cast<std::uint32_t>(stream.getUnreadLength()),
+            .sub_id = static_cast<std::uint8_t>(getSenderSubId()),
+            .error = error_of(result),
+            .fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
+                          ? spyglass::decode_fields(*this, id)
+                          : nlohmann::ordered_json{},
+            .body = view.substr(std::min(begin, view.size())),
+        });
+    }
+
     return result;
 }
 

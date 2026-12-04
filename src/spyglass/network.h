@@ -4,6 +4,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <functional>
+#include <nlohmann/json_fwd.hpp>
 
 #include "bedrock/common_types.h"
 #include "bedrock/platform/result.h"
@@ -23,6 +25,13 @@ struct Hooks {
     void *create_packet{nullptr};
     std::size_t packet_classes{0};
 };
+
+using ChatPacketCallback = std::function<void(const nlohmann::ordered_json&)>;
+
+void set_chat_packet_callback(ChatPacketCallback callback);
+
+void set_headless_mode(bool enabled);
+bool is_headless_mode();
 
 void install_network_hook();
 

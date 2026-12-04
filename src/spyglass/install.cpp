@@ -47,16 +47,16 @@ void install()
 {
     attempt("stale captures", sweep_captures);
 
-    try {
-        install_overlay();
-    }
-    catch (const std::exception &e) {
-        alert(e.what());
-        return;
-    }
-    catch (...) {
-        alert("unknown error");
-        return;
+    if (!is_headless_mode()) {
+        try {
+            install_overlay();
+        }
+        catch (const std::exception &e) {
+            alert(e.what());
+        }
+        catch (...) {
+            alert("unknown error");
+        }
     }
 
     attempt("packet hook", install_network_hook);
