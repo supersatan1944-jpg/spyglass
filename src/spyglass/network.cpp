@@ -122,34 +122,38 @@ bool SendChatToPipe(const std::string& username, const std::string& message)
         return false;
     }
 
+    // Send the complete frame as one contiguous byte sequence. The receiver
+    // uses byte mode, so it can safely consume this in one or more reads.
     const std::uint32_t lengths[2] = {
         static_cast<std::uint32_t>(username.size()),
         static_cast<std::uint32_t>(message.size())
     };
 
+    std::vector<char> frame;
+    frame.reserve(sizeof(lengths) + username.size() + message.size());
+    const auto* lengthBytes = reinterpret_cast<const char*>(lengths);
+    frame.insert(frame.end(), lengthBytes, lengthBytes + sizeof(lengths));
+    frame.insert(frame.end(), username.begin(), username.end());
+    frame.insert(frame.end(), message.begin(), message.end());
+
     DWORD writeError = ERROR_SUCCESS;
-    const auto writeAll = [pipe, &writeError](const void* data, DWORD size) {
-        const auto* bytes = static_cast<const char*>(data);
+    DWORD totalWritten = 0;
+    const auto* bytes = frame.data();
+    DWORD remaining = static_cast<DWORD>(frame.size());
 
-        while (size > 0) {
-            DWORD written = 0;
-            if (!WriteFile(pipe, bytes, size, &written, nullptr) || written == 0) {
-                writeError = written == 0 ? ERROR_WRITE_FAULT : GetLastError();
-                return false;
-            }
-
-            bytes += written;
-            size -= written;
+    while (remaining > 0) {
+        DWORD written = 0;
+        if (!WriteFile(pipe, bytes, remaining, &written, nullptr) || written == 0) {
+            writeError = written == 0 ? ERROR_WRITE_FAULT : GetLastError();
+            break;
         }
 
-        return true;
-    };
+        bytes += written;
+        remaining -= written;
+        totalWritten += written;
+    }
 
-    const bool success =
-        writeAll(lengths, static_cast<DWORD>(sizeof(lengths))) &&
-        writeAll(username.data(), static_cast<DWORD>(username.size())) &&
-        writeAll(message.data(), static_cast<DWORD>(message.size()));
-
+    const bool success = remaining == 0;
     CloseHandle(pipe);
 
     if (success)
