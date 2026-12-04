@@ -340,23 +340,31 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
             }
 
             try {
-                // TextPacket (ID 9) carries more than player chat. The server
-                // also uses it for system messages, command feedback,
-                // announcements, whispers, and other text notifications.
-                // Forward every decoded text type instead of filtering to
-                // "chat (1)" only.
+                // TextPacket (ID 9) has multiple payload layouts. Player chat
+                // commonly uses AuthorAndMessage, while server notifications
+                // can use MessageOnly. Handle both layouts.
                 const auto& body = fields.at("Body");
 
-                if (body.contains("TextPacketPayload::AuthorAndMessage")) {
-                    const auto& text = body.at("TextPacketPayload::AuthorAndMessage");
+                const nlohmann::ordered_json* text = nullptr;
+                std::string username = "SERVER";
 
-                    const std::string message = text.value("Message", "");
+                if (body.contains("TextPacketPayload::AuthorAndMessage")) {
+                    text = &body.at("TextPacketPayload::AuthorAndMessage");
+                    username = text->value("Player Name", "");
+                    if (username.empty()) {
+                        username = "SERVER";
+                    }
+                }
+                else if (body.contains("TextPacketPayload::MessageOnly")) {
+                    text = &body.at("TextPacketPayload::MessageOnly");
+                }
+
+                if (text != nullptr) {
+                    const std::string message = text->value("Message", "");
                     if (!message.empty()) {
-                        std::string username = text.value("Player Name", "");
-                        if (username.empty()) {
-                            username = "SERVER";
-                            const std::string messageType = text.value("Message Type", "");
-                            if (!messageType.empty() && messageType != "chat (1)") {
+                        if (username == "SERVER") {
+                            const std::string messageType = text->value("Message Type", "");
+                            if (!messageType.empty()) {
                                 username += " [" + messageType + "]";
                             }
                         }
@@ -368,7 +376,7 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
                 }
             }
             catch (...) {
-                // Ignore packets without the expected TextPacket payload.
+                // Ignore packets without a recognized text payload.
             }
         }
         catch (...) {
