@@ -30,6 +30,7 @@
 #include "spyglass/overlay/view.h"
 #include "spyglass/pattern.h"
 #include "spyglass/reflect.h"
+#include "spyglass/armor_export.h"
 #include "spyglass/signature.h"
 
 namespace {
@@ -195,16 +196,21 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     auto result = SPYGLASS_CALL_ORIGINAL(kPacketRead, original, this, stream, reflection_ctx);
 
     auto &overlay = spyglass::View::getInstance();
+    const auto decoded = result.asExpected().has_value();
+    auto fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
+                      ? spyglass::decode_fields(*this, id)
+                      : nlohmann::ordered_json{};
+    if (decoded) {
+        spyglass::export_armor_packet(id, getName(), fields);
+    }
     overlay.onPacketReceive({
         .id = id,
         .name = getName(),
-        .decoded = result.asExpected().has_value(),
+        .decoded = decoded,
         .unread = static_cast<std::uint32_t>(stream.getUnreadLength()),
         .sub_id = static_cast<std::uint8_t>(getSenderSubId()),
         .error = error_of(result),
-        .fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
-                      ? spyglass::decode_fields(*this, id)
-                      : nlohmann::ordered_json{},
+        .fields = std::move(fields),
         .body = view.substr(std::min(begin, view.size())),
     });
 
