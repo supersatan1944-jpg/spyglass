@@ -15,6 +15,7 @@ namespace {
 
 constexpr int kTextPacket = 9;
 constexpr int kAddPlayerPacket = 12;
+constexpr int kPlayerListPacket = 63;
 constexpr int kRemoveEntityPacket = 14;
 constexpr int kPlayerEquipmentPacket = 31;
 constexpr int kMobArmorEquipmentPacket = 32;
@@ -47,7 +48,7 @@ void export_armor_packet(const int id, const std::string_view name, const std::s
                          const nlohmann::ordered_json &fields)
 {
     const bool outbound = direction == "CLIENT -> SERVER";
-    if ((outbound && id != kTextPacket) || (!outbound && id != kTextPacket && id != kAddPlayerPacket &&
+    if ((outbound && id != kTextPacket) || (!outbound && id != kTextPacket && id != kAddPlayerPacket && id != kPlayerListPacket &&
         id != kRemoveEntityPacket && id != kPlayerEquipmentPacket &&
         id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket)) {
         return;
