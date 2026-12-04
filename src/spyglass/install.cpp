@@ -11,6 +11,7 @@
 
 #include "spyglass/error.h"
 #include "spyglass/network.h"
+#include "spyglass/overlay/store.h"
 
 namespace spyglass {
 namespace {
