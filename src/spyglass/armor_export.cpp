@@ -13,6 +13,7 @@
 namespace spyglass {
 namespace {
 
+constexpr int kTextPacket = 9;
 constexpr int kAddPlayerPacket = 12;
 constexpr int kRemoveEntityPacket = 14;
 constexpr int kPlayerEquipmentPacket = 31;
@@ -44,7 +45,7 @@ bool write_all(HANDLE pipe, const char *data, std::size_t length)
 
 void export_armor_packet(const int id, const std::string_view name, const nlohmann::ordered_json &fields)
 {
-    if (id != kAddPlayerPacket && id != kRemoveEntityPacket && id != kPlayerEquipmentPacket &&
+    if (id != kTextPacket && id != kAddPlayerPacket && id != kRemoveEntityPacket && id != kPlayerEquipmentPacket &&
         id != kMobArmorEquipmentPacket && id != kInventoryContentPacket && id != kInventorySlotPacket) {
         return;
     }
