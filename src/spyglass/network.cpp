@@ -358,9 +358,75 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
                 else if (body.contains("TextPacketPayload::MessageOnly")) {
                     text = &body.at("TextPacketPayload::MessageOnly");
                 }
+                else if (body.contains("TextPacketPayload::MessageAndParams")) {
+                    text = &body.at("TextPacketPayload::MessageAndParams");
+                }
 
                 if (text != nullptr) {
-                    const std::string message = text->value("Message", "");
+                    std::string message = text->value("Message", "");
+
+                    // MessageAndParams contains a localization key plus ordered
+                    // arguments. Rebuild known death messages into readable text.
+                    if (body.contains("TextPacketPayload::MessageAndParams")) {
+                        const auto& params = text->value(
+                            "Parameter List", nlohmann::ordered_json::array());
+
+                        static const std::unordered_map<std::string, std::string> translations = {
+                            {"death.attack.player.item", "%1$s was slain by %2$s using %3$s"},
+                            {"death.attack.player", "%1$s was slain by %2$s"},
+                            {"death.attack.mob.item", "%1$s was slain by %2$s using %3$s"},
+                            {"death.attack.mob", "%1$s was slain by %2$s"},
+                            {"death.attack.arrow", "%1$s was shot by %2$s"},
+                            {"death.attack.trident", "%1$s was impaled by %2$s"},
+                            {"death.attack.fall", "%1$s hit the ground too hard"},
+                            {"death.attack.lava", "%1$s tried to swim in lava"},
+                            {"death.attack.inFire", "%1$s went up in flames"},
+                            {"death.attack.onFire", "%1$s burned to death"},
+                            {"death.attack.drown", "%1$s drowned"},
+                            {"death.attack.explosion", "%1$s blew up"},
+                            {"death.attack.magic", "%1$s was killed by magic"},
+                            {"death.attack.cactus", "%1$s was pricked to death"},
+                            {"death.attack.anvil", "%1$s was squashed by a falling anvil"},
+                            {"death.attack.fallingBlock", "%1$s was squashed by a falling block"},
+                            {"death.attack.outOfWorld", "%1$s fell out of the world"},
+                            {"death.attack.freeze", "%1$s froze to death"},
+                            {"death.attack.sonic_boom", "%1$s was obliterated by a sonically-charged shriek"},
+                            {"death.attack.stalagmite", "%1$s was impaled on a stalagmite"},
+                            {"death.attack.sweetBerryBush", "%1$s was poked to death by a sweet berry bush"},
+                            {"death.attack.badRespawnPoint", "%1$s was killed by [intentional game design]"}
+                        };
+
+                        const auto translation = translations.find(message);
+                        if (translation != translations.end()) {
+                            message = translation->second;
+                            if (params.is_array()) {
+                                for (std::size_t i = 0; i < params.size(); ++i) {
+                                    const std::string placeholder = "%" + std::to_string(i + 1) + "$s";
+                                    const std::string value = params[i].is_string()
+                                        ? params[i].get<std::string>()
+                                        : params[i].dump();
+                                    std::size_t position = 0;
+                                    while ((position = message.find(placeholder, position)) != std::string::npos) {
+                                        message.replace(position, placeholder.size(), value);
+                                        position += value.size();
+                                    }
+                                }
+                            }
+                        }
+                        else if (params.is_array()) {
+                            // Keep unknown translation keys and their arguments
+                            // rather than silently dropping a death notification.
+                            message += " [";
+                            for (std::size_t i = 0; i < params.size(); ++i) {
+                                if (i != 0) message += " | ";
+                                message += params[i].is_string()
+                                    ? params[i].get<std::string>()
+                                    : params[i].dump();
+                            }
+                            message += "]";
+                        }
+                    }
+
                     if (!message.empty()) {
                         if (username == "SERVER") {
                             const std::string messageType = text->value("Message Type", "");
