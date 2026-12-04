@@ -27,7 +27,7 @@ void append_error_log(const std::string& message) noexcept
         std::filesystem::create_directories(directory);
         std::ofstream log(directory / L"spyglass-errors.log", std::ios::app);
         if (log.is_open())
-            log << message << '\\n';
+            log << message << '\n';
     }
     catch (...) {
     }
