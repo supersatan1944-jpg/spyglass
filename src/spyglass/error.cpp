@@ -4,7 +4,9 @@
 #include <utility>
 #include <fstream>
 #include <filesystem>
+#ifdef _WIN32
 #include <Windows.h>
+#endif
 
 namespace spyglass {
 namespace {
@@ -14,6 +16,7 @@ std::vector<std::string> g_errors;
 
 void append_error_log(const std::string& message) noexcept
 {
+#ifdef _WIN32
     try {
         wchar_t localAppData[MAX_PATH]{};
         const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH);
@@ -28,6 +31,7 @@ void append_error_log(const std::string& message) noexcept
     }
     catch (...) {
     }
+#endif
 }
 
 }  // namespace
