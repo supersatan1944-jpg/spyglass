@@ -216,8 +216,14 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
         spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields);
     }
     if (decoded && export_world) {
-        spyglass::export_world_packet(id, getName(), "SERVER -> CLIENT", fields,
-                                     view.substr(std::min(begin, view.size())));
+        const auto body = view.substr(std::min(begin, view.size()));
+        spyglass::FieldRanges ranges;
+        if (getName().find("SubChunk") != std::string_view::npos &&
+            getName().find("Request") == std::string_view::npos) {
+            ranges = spyglass::read_ranges(id, body);
+        }
+        spyglass::export_world_packet(id, getName(), "SERVER -> CLIENT", fields, body,
+                                      ranges.empty() ? nullptr : &ranges);
     }
     overlay.onPacketReceive({
         .id = id,
