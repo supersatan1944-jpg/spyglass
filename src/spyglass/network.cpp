@@ -147,8 +147,8 @@ void record_sent(const Packet &packet, const std::string_view body)
     auto fields = (export_chat || export_world || overlay.wants_fields(id, spyglass::Direction::Outbound))
                       ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
                       : nlohmann::ordered_json{};
-    if (export_chat && !fields.empty()) {
-        spyglass::export_chat_packet(id, packet.getName(), "CLIENT -> SERVER", fields);
+    if (export_chat) {
+        spyglass::export_chat_packet(id, packet.getName(), "CLIENT -> SERVER", fields, body);
     }
     if (export_world) {
         spyglass::export_world_packet(id, packet.getName(), "CLIENT -> SERVER", fields, body);
@@ -212,11 +212,12 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     auto fields = (export_chat || export_world || overlay.wants_fields(id, spyglass::Direction::Inbound))
                       ? spyglass::decode_fields(*this, id)
                       : nlohmann::ordered_json{};
-    if (decoded && export_chat) {
-        spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields);
+    const auto body = view.substr(std::min(begin, view.size()));
+    if (export_chat) {
+        // Text packets are retained even when reflection decoding fails.
+        spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields, body);
     }
     if (decoded && export_world) {
-        const auto body = view.substr(std::min(begin, view.size()));
         spyglass::FieldRanges ranges;
         if (getName().find("SubChunk") != std::string_view::npos &&
             getName().find("Request") == std::string_view::npos) {
