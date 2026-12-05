@@ -76,15 +76,27 @@ bool is_world_capture_packet(const int id, const std::string_view name)
 }
 
 void export_world_packet(const int id, const std::string_view name, const std::string_view direction,
-                         const nlohmann::ordered_json &fields, const std::string_view rawBody)
+                         const nlohmann::ordered_json &fields, const std::string_view rawBody, const FieldRanges *ranges)
 {
     if (!fields.is_object()) return;
 #ifdef _WIN32
-    const nlohmann::ordered_json event{
+    nlohmann::ordered_json event{
         {"type", "spyglass_world_packet"}, {"packet_id", id}, {"packet_name", name},
         {"direction", direction}, {"fields", fields},
         {"raw_base64", base64_encode(rawBody)},
     };
+    if (ranges != nullptr && !ranges->empty()) {
+        auto &encoded = event["field_ranges"] = nlohmann::ordered_json::array();
+        for (const auto &range : *ranges) {
+            encoded.push_back({
+                {"key", range.key},
+                {"begin", range.begin},
+                {"end", range.end},
+                {"parent", range.parent},
+                {"children", range.children},
+            });
+        }
+    }
     const auto payload = event.dump();
     if (payload.size() > kMaxPayloadSize) return;
     const auto marker_length = static_cast<std::uint32_t>(sizeof(kPacketMarker) - 1);
