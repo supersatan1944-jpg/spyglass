@@ -60,12 +60,13 @@ bool write_all(HANDLE pipe, const char *data, std::size_t length)
 bool is_world_capture_packet(const int id, const std::string_view name)
 {
     // Use reflected packet names because numeric IDs vary between Bedrock versions.
-    static constexpr std::array<std::string_view, 22> tokens{
+    static constexpr std::array<std::string_view, 24> tokens{
         "StartGame", "LevelChunk", "SubChunk", "UpdateBlock", "BlockActorData",
         "AddActor", "AddPlayer", "AddItemActor", "RemoveActor", "MoveActor",
         "SetActorData", "SetActorMotion", "UpdateAttributes", "SetTime",
         "SetWeather", "LevelEvent", "ChangeDimension", "BiomeDefinition",
-        "NetworkChunkPublisherUpdate", "SetSpawnPosition", "SetDifficulty", "SetEntityLink"
+        "NetworkChunkPublisherUpdate", "SetSpawnPosition", "SetDifficulty", "SetEntityLink",
+        "Cache", "Blob"
     };
     if (id == 9) return false;
     for (const auto token : tokens) {
