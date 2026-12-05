@@ -17,8 +17,27 @@ namespace {
 
 constexpr wchar_t kPipeName[] = LR"PIPE(\\.\pipe\MinecraftChatLogger)PIPE";
 constexpr char kPacketMarker[] = "__SPYGLASS_PACKET__";
-constexpr std::uint32_t kMaxPayloadSize = 8U * 1024U * 1024U;
+constexpr std::uint32_t kMaxPayloadSize = 16U * 1024U * 1024U;
 
+std::string base64_encode(const std::string_view input)
+{
+    static constexpr char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string output;
+    output.reserve(((input.size() + 2) / 3) * 4);
+    for (std::size_t i = 0; i < input.size(); i += 3) {
+        const auto a = static_cast<unsigned char>(input[i]);
+        const auto b = i + 1 < input.size() ? static_cast<unsigned char>(input[i + 1]) : 0;
+        const auto c = i + 2 < input.size() ? static_cast<unsigned char>(input[i + 2]) : 0;
+        const std::uint32_t value = (static_cast<std::uint32_t>(a) << 16) |
+                                    (static_cast<std::uint32_t>(b) << 8) |
+                                    static_cast<std::uint32_t>(c);
+        output.push_back(alphabet[(value >> 18) & 0x3F]);
+        output.push_back(alphabet[(value >> 12) & 0x3F]);
+        output.push_back(i + 1 < input.size() ? alphabet[(value >> 6) & 0x3F] : '=');
+        output.push_back(i + 2 < input.size() ? alphabet[value & 0x3F] : '=');
+    }
+    return output;
+}
 #ifdef _WIN32
 bool write_all(HANDLE pipe, const char *data, std::size_t length)
 {
@@ -54,13 +73,14 @@ bool is_world_capture_packet(const int id, const std::string_view name)
 }
 
 void export_world_packet(const int id, const std::string_view name, const std::string_view direction,
-                         const nlohmann::ordered_json &fields)
+                         const nlohmann::ordered_json &fields, const std::string_view rawBody)
 {
     if (!fields.is_object() || direction != "SERVER -> CLIENT") return;
 #ifdef _WIN32
     const nlohmann::ordered_json event{
         {"type", "spyglass_world_packet"}, {"packet_id", id}, {"packet_name", name},
         {"direction", direction}, {"fields", fields},
+        {"raw_base64", base64_encode(rawBody)},
     };
     const auto payload = event.dump();
     if (payload.size() > kMaxPayloadSize) return;
