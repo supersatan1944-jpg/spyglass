@@ -16,7 +16,7 @@ namespace spyglass {
 namespace {
 
 constexpr int kTextPacket = 9;
-constexpr wchar_t kPipeName[] = LR"(\\.\pipe\MinecraftChatLogger)";
+constexpr wchar_t kPipeName[] = LR"(\\.\pipe\MinecraftChatLogger.Chat)";
 constexpr char kPacketMarker[] = "__SPYGLASS_PACKET__";
 constexpr std::uint32_t kMaxPayloadSize = 1024U * 1024U;
 
