@@ -143,11 +143,15 @@ void record_sent(const Packet &packet, const std::string_view body)
     const auto id = static_cast<int>(packet.getId());
     auto &overlay = spyglass::View::getInstance();
     const bool export_chat = id == 9;
-    auto fields = (export_chat || overlay.wants_fields(id, spyglass::Direction::Outbound))
+    const bool export_world = spyglass::is_world_capture_packet(id, packet.getName());
+    auto fields = (export_chat || export_world || overlay.wants_fields(id, spyglass::Direction::Outbound))
                       ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
                       : nlohmann::ordered_json{};
     if (export_chat && !fields.empty()) {
         spyglass::export_chat_packet(id, packet.getName(), "CLIENT -> SERVER", fields);
+    }
+    if (export_world) {
+        spyglass::export_world_packet(id, packet.getName(), "CLIENT -> SERVER", fields, body);
     }
     overlay.onPacketSend({
         .id = id,
