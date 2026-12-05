@@ -78,7 +78,7 @@ bool is_world_capture_packet(const int id, const std::string_view name)
 void export_world_packet(const int id, const std::string_view name, const std::string_view direction,
                          const nlohmann::ordered_json &fields, const std::string_view rawBody)
 {
-    if (!fields.is_object() || direction != "SERVER -> CLIENT") return;
+    if (!fields.is_object()) return;
 #ifdef _WIN32
     const nlohmann::ordered_json event{
         {"type", "spyglass_world_packet"}, {"packet_id", id}, {"packet_name", name},
