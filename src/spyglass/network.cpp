@@ -31,6 +31,7 @@
 #include "spyglass/pattern.h"
 #include "spyglass/reflect.h"
 #include "spyglass/chat_export.h"
+#include "spyglass/world_export.h"
 #include "spyglass/signature.h"
 
 namespace {
@@ -203,11 +204,15 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     auto &overlay = spyglass::View::getInstance();
     const auto decoded = result.asExpected().has_value();
     const bool export_chat = id == 9;
-    auto fields = (export_chat || overlay.wants_fields(id, spyglass::Direction::Inbound))
+    const bool export_world = spyglass::is_world_capture_packet(id, getName());
+    auto fields = (export_chat || export_world || overlay.wants_fields(id, spyglass::Direction::Inbound))
                       ? spyglass::decode_fields(*this, id)
                       : nlohmann::ordered_json{};
     if (decoded && export_chat) {
         spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields);
+    }
+    if (decoded && export_world && !fields.empty()) {
+        spyglass::export_world_packet(id, getName(), "SERVER -> CLIENT", fields);
     }
     overlay.onPacketReceive({
         .id = id,
