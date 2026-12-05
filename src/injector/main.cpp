@@ -92,7 +92,7 @@ int relaunch_elevated()
         .lpFile = self.c_str(),
         .lpParameters = arguments.empty() ? nullptr : arguments.c_str(),
         .lpDirectory = directory.c_str(),
-        .nShow = SW_HIDE,
+        .nShow = SW_SHOW,
     };
     if (ShellExecuteExW(&request) == 0) {
         const auto error = GetLastError();
