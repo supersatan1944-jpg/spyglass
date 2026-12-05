@@ -211,7 +211,7 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     if (decoded && export_chat) {
         spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields);
     }
-    if (decoded && export_world && !fields.empty()) {
+    if (decoded && export_world) {
         spyglass::export_world_packet(id, getName(), "SERVER -> CLIENT", fields,
                                      view.substr(std::min(begin, view.size())));
     }
