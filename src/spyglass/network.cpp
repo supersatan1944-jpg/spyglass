@@ -25,6 +25,7 @@
 #include "bedrock/network/packet_serializers.h"
 #include "spyglass/detail.h"
 #include "spyglass/error.h"
+#include "spyglass/chat_pipe.h"
 #include "spyglass/filename.h"
 #include "spyglass/hook.h"
 #include "spyglass/overlay/view.h"
@@ -140,15 +141,19 @@ void record_sent(const Packet &packet, const std::string_view body)
 {
     const auto id = static_cast<int>(packet.getId());
     auto &overlay = spyglass::View::getInstance();
+    auto fields = (id == 9 || overlay.wants_fields(id, spyglass::Direction::Outbound))
+                      ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
+                      : nlohmann::ordered_json{};
+    if (id == 9) {
+        spyglass::export_chat_packet(id, "CLIENT -> SERVER", fields);
+    }
     overlay.onPacketSend({
         .id = id,
         .name = packet.getName(),
         .decoded = true,
         .unread = 0,
         .sub_id = static_cast<std::uint8_t>(packet.getSenderSubId()),
-        .fields = overlay.wants_fields(id, spyglass::Direction::Outbound)
-                      ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
-                      : nlohmann::ordered_json{},
+        .fields = std::move(fields),
         .body = body,
     });
 }
@@ -156,6 +161,7 @@ void record_sent(const Packet &packet, const std::string_view body)
 void Packet::writeDetour(BinaryStream &stream, const cereal::ReflectionCtx &reflection_ctx,
                          const std::optional<SerializationMode> override_mode) const
 {
+    g_reflection.store(&reflection_ctx, std::memory_order_relaxed);
     const auto begin = stream.written().size();
     SPYGLASS_CALL_ORIGINAL(kPacketWrite, original_of(*this, kPacketWriteSlot), this, stream, reflection_ctx,
                            override_mode);
@@ -195,6 +201,12 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     auto result = SPYGLASS_CALL_ORIGINAL(kPacketRead, original, this, stream, reflection_ctx);
 
     auto &overlay = spyglass::View::getInstance();
+    auto fields = (id == 9 || overlay.wants_fields(id, spyglass::Direction::Inbound))
+                      ? spyglass::decode_fields(*this, id)
+                      : nlohmann::ordered_json{};
+    if (id == 9) {
+        spyglass::export_chat_packet(id, "SERVER -> CLIENT", fields);
+    }
     overlay.onPacketReceive({
         .id = id,
         .name = getName(),
@@ -202,9 +214,7 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
         .unread = static_cast<std::uint32_t>(stream.getUnreadLength()),
         .sub_id = static_cast<std::uint8_t>(getSenderSubId()),
         .error = error_of(result),
-        .fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
-                      ? spyglass::decode_fields(*this, id)
-                      : nlohmann::ordered_json{},
+        .fields = std::move(fields),
         .body = view.substr(std::min(begin, view.size())),
     });
 
@@ -380,6 +390,7 @@ void hook_packet_classes()
 
 void install_network_hook()
 {
+    start_chat_pipe_exporter();
     verify_client();
     const auto &signature = signatures();
 
