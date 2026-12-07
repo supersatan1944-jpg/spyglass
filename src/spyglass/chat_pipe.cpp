@@ -1,6 +1,7 @@
 #include "spyglass/chat_pipe.h"
 
 #include <cstdint>
+#include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <string>
