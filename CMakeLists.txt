@@ -28,6 +28,7 @@ set(sources
         src/spyglass/install.cpp
         src/spyglass/main.cpp
         src/spyglass/network.cpp
+        src/spyglass/chat_pipe.cpp
         src/spyglass/overlay/android/overlay.cpp
         src/spyglass/overlay/android/symbol.cpp
         src/spyglass/overlay/bytes.cpp
