@@ -27,11 +27,9 @@
 #include "spyglass/error.h"
 #include "spyglass/filename.h"
 #include "spyglass/hook.h"
-#include "spyglass/overlay/view.h"
 #include "spyglass/pattern.h"
 #include "spyglass/reflect.h"
 #include "spyglass/chat_export.h"
-#include "spyglass/world_export.h"
 #include "spyglass/signature.h"
 
 namespace {
@@ -141,27 +139,12 @@ Bedrock::Result<void> read_packet_header(ReadOnlyBinaryStream &stream, int &id)
 void record_sent(const Packet &packet, const std::string_view body)
 {
     const auto id = static_cast<int>(packet.getId());
-    auto &overlay = spyglass::View::getInstance();
-    const bool export_chat = id == 9;
-    const bool export_world = spyglass::is_world_capture_packet(id, packet.getName());
-    auto fields = (export_chat || export_world || overlay.wants_fields(id, spyglass::Direction::Outbound))
-                      ? spyglass::decode_fields(const_cast<Packet &>(packet), id)
-                      : nlohmann::ordered_json{};
-    if (export_chat) {
-        spyglass::export_chat_packet(id, packet.getName(), "CLIENT -> SERVER", fields, body);
+    if (id != 9) {
+        return;
     }
-    if (export_world) {
-        spyglass::export_world_packet(id, packet.getName(), "CLIENT -> SERVER", fields, body);
-    }
-    overlay.onPacketSend({
-        .id = id,
-        .name = packet.getName(),
-        .decoded = true,
-        .unread = 0,
-        .sub_id = static_cast<std::uint8_t>(packet.getSenderSubId()),
-        .fields = std::move(fields),
-        .body = body,
-    });
+
+    const auto fields = spyglass::decode_fields(const_cast<Packet &>(packet), id);
+    spyglass::export_chat_packet(id, packet.getName(), "CLIENT -> SERVER", fields, body);
 }
 
 void Packet::writeDetour(BinaryStream &stream, const cereal::ReflectionCtx &reflection_ctx,
@@ -180,74 +163,14 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     auto *const original = original_of(*this, kPacketReadSlot);
     const auto begin = stream.getReadPointer();
     const auto view = stream.getView();
-
     const auto id = static_cast<int>(getId());
 
-    if (kBreakFirstSubChunk && id == kSubChunkPacket && !g_broke_one.exchange(true)) {
-        const auto body = view.substr(std::min(begin, view.size()));
-        ReadOnlyBinaryStream truncated{body.substr(0, body.size() / 2), true};
-        auto broken = SPYGLASS_CALL_ORIGINAL(kPacketRead, original, this, truncated, reflection_ctx);
-        stream.setReadPointer(view.size());
-        auto &overlay = spyglass::View::getInstance();
-        overlay.onPacketReceive({
-            .id = id,
-            .name = getName(),
-            .decoded = broken.asExpected().has_value(),
-            .unread = static_cast<std::uint32_t>(body.size() - truncated.getReadPointer()),
-            .error = error_of(broken),
-            .fields = overlay.wants_fields(id, spyglass::Direction::Inbound)
-                          ? spyglass::decode_fields(*this, id)
-                          : nlohmann::ordered_json{},
-            .body = body,
-        });
-        return broken;
-    }
-
     auto result = SPYGLASS_CALL_ORIGINAL(kPacketRead, original, this, stream, reflection_ctx);
-
-    auto &overlay = spyglass::View::getInstance();
-    const auto decoded = result.asExpected().has_value();
-    const bool export_chat = id == 9;
-    const bool export_world = spyglass::is_world_capture_packet(id, getName());
-    auto fields = (export_chat || export_world || overlay.wants_fields(id, spyglass::Direction::Inbound))
-                      ? spyglass::decode_fields(*this, id)
-                      : nlohmann::ordered_json{};
-    const auto body = view.substr(std::min(begin, view.size()));
-    if (export_chat) {
-        // Text packets are retained even when reflection decoding fails.
+    if (id == 9) {
+        const auto body = view.substr(std::min(begin, view.size()));
+        const auto fields = spyglass::decode_fields(*this, id);
+        // TextPackets are forwarded in both directions; all other packet IDs are ignored.
         spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields, body);
-    }
-    if (decoded && export_world) {
-        spyglass::FieldRanges ranges;
-        if (getName().find("SubChunk") != std::string_view::npos &&
-            getName().find("Request") == std::string_view::npos) {
-            ranges = spyglass::read_ranges(id, body);
-        }
-        spyglass::export_world_packet(id, getName(), "SERVER -> CLIENT", fields, body,
-                                      ranges.empty() ? nullptr : &ranges);
-    }
-    overlay.onPacketReceive({
-        .id = id,
-        .name = getName(),
-        .decoded = decoded,
-        .unread = static_cast<std::uint32_t>(stream.getUnreadLength()),
-        .sub_id = static_cast<std::uint8_t>(getSenderSubId()),
-        .error = error_of(result),
-        .fields = std::move(fields),
-        .body = view.substr(std::min(begin, view.size())),
-    });
-
-    if (std::unique_lock lock{g_range_request.mutex, std::try_to_lock}; lock.owns_lock() && g_range_request.pending) {
-        g_range_request.pending = false;
-        const auto number = g_range_request.number;
-        const auto wanted = g_range_request.id;
-        const auto body = std::move(g_range_request.body);
-        lock.unlock();
-        auto ranges = spyglass::read_ranges(wanted, body);
-        lock.lock();
-        if (g_range_request.number == number) {
-            g_range_request.served = std::move(ranges);
-        }
     }
     return result;
 }
@@ -313,6 +236,9 @@ void hook_packet_classes()
     std::unordered_set<void **> seen;
     std::size_t classes = 0;
     for (std::size_t id = 1; id < kPacketIdLimit; ++id) {
+        if (id != 9) {
+            continue;
+        }
         const auto packet = create_packet(static_cast<int>(id));
         if (!packet) {
             continue;
