@@ -39,7 +39,7 @@ private:
     Capture capture_;
     Filter filter_;
     ViewOptions options_;
-    bool visible_{true};
+    bool visible_{false};
     bool interactive_{true};
     float list_share_{0.45F};
     float details_share_{0.30F};
