@@ -11,7 +11,6 @@
 
 #include "spyglass/error.h"
 #include "spyglass/network.h"
-#include "spyglass/overlay/store.h"
 
 namespace spyglass {
 namespace {
@@ -34,8 +33,6 @@ void attempt(const char *what, Step &&step)
 
 void install()
 {
-    attempt("stale captures", sweep_captures);
-
     // MinecraftChatLogger only needs the packet hooks and named-pipe exporter.
     // Do not install the DXGI/ImGui overlay: it creates the in-game Spyglass UI
     // and is not required for packet decoding or chat export.
