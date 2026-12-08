@@ -62,7 +62,7 @@ bool write_all(HANDLE pipe, const char *data, std::size_t length)
 void export_chat_packet(const int id, const std::string_view name, const std::string_view direction,
                         const nlohmann::ordered_json &fields, const std::string_view rawBody)
 {
-    if (id != kTextPacket) {
+    if (id != kTextPacket && id != 11) {
         return;
     }
 
