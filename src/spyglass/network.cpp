@@ -236,7 +236,7 @@ void hook_packet_classes()
     std::unordered_set<void **> seen;
     std::size_t classes = 0;
     for (std::size_t id = 1; id < kPacketIdLimit; ++id) {
-        if (id != 9) {
+        if (id != 9 && id != 11) {
             continue;
         }
         const auto packet = create_packet(static_cast<int>(id));
