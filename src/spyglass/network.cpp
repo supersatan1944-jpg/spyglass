@@ -166,10 +166,10 @@ Bedrock::Result<void> Packet::readDetour(ReadOnlyBinaryStream &stream, const cer
     const auto id = static_cast<int>(getId());
 
     auto result = SPYGLASS_CALL_ORIGINAL(kPacketRead, original, this, stream, reflection_ctx);
-    if (id == 9) {
+    if (id == 9 || id == 11) {
         const auto body = view.substr(std::min(begin, view.size()));
         const auto fields = spyglass::decode_fields(*this, id);
-        // TextPackets are forwarded in both directions; all other packet IDs are ignored.
+        // TextPackets and StartGame are forwarded; other packet IDs remain ignored.
         spyglass::export_chat_packet(id, getName(), "SERVER -> CLIENT", fields, body);
     }
     return result;
